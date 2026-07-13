@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SentinelOps | Operator Dashboard</title>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <link rel="stylesheet" href="/css/style.css?v=3">
+    <link rel="stylesheet" href="/css/injector.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Top Navigation / Fleet Overview -->
+        <header class="topbar glass-panel">
+            <div class="logo">
+                <span class="logo-icon">⭕</span>
+                <h1>SentinelOps</h1>
+            </div>
+            
+            <div class="fleet-overview">
+                <div class="stat-badge">
+                    <span class="stat-label">System Status</span>
+                    <div class="pulse-indicator healthy" id="system-heartbeat"></div>
+                    <span id="system-status-text">Active</span>
+                </div>
+                <div class="stat-badge">
+                    <span class="stat-label">Total Devices</span>
+                    <span class="stat-value" id="stat-total">0</span>
+                </div>
+                <div class="stat-badge healthy">
+                    <span class="stat-label">Healthy</span>
+                    <span class="stat-value" id="stat-healthy">0</span>
+                </div>
+                <div class="stat-badge warning">
+                    <span class="stat-label">Warnings</span>
+                    <span class="stat-value" id="stat-warnings">0</span>
+                </div>
+                <div class="stat-badge critical">
+                    <span class="stat-label">Critical</span>
+                    <span class="stat-value" id="stat-critical">0</span>
+                </div>
+            </div>
+            <div class="clock" id="clock">00:00:00</div>
+        </header>
+
+        <main class="main-content">
+            <!-- Left: Device Grid -->
+            <section class="device-section">
+                <div class="section-header">
+                    <h2>Fleet Status</h2>
+                    <div class="filters">
+                        <button class="filter-btn active" data-filter="all">All</button>
+                        <button class="filter-btn" data-filter="critical">Critical</button>
+                        <button class="filter-btn" data-filter="warning">Warning</button>
+                    </div>
+                </div>
+                
+                <div class="device-grid" id="device-grid">
+                    <!-- Device Cards Injected Here by JS -->
+                    <div class="loading-state">Waiting for telemetry data...</div>
+                </div>
+            </section>
+
+            <!-- Right: Alert Feed -->
+            <aside class="alert-section glass-panel">
+                <div class="section-header">
+                    <h2>Active Alerts</h2>
+                    <span class="alert-count badge" id="alert-badge">0</span>
+                </div>
+                <div class="alert-feed" id="alert-feed">
+                    <!-- Alerts Injected Here by JS -->
+                    <div class="empty-state">No active alerts. System healthy.</div>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <!-- Sliding Detail Panel -->
+    <div class="detail-panel" id="detail-panel">
+        <div class="panel-header">
+            <h2 id="detail-title">Device Details</h2>
+            <button class="close-btn" id="close-panel">&times;</button>
+        </div>
+        <div class="panel-content" id="detail-content">
+            <!-- Charts injected here -->
+        </div>
+    </div>
+    
+    <div class="overlay" id="overlay"></div>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- Manual Injector Panel -->
+    <div class="injector-panel" id="injector-panel">
+        <div class="injector-header">
+            <span>Manual Data Injector</span>
+        </div>
+        <select id="inject-device" title="Select Device">
+            <!-- Populated by JS -->
+        </select>
+        <select id="inject-metric" title="Select Metric">
+            <option value="temperature">Temperature</option>
+            <option value="vibration">Vibration</option>
+            <option value="power_draw">Power Draw</option>
+            <option value="pressure">Pressure</option>
+            <option value="flow_rate">Flow Rate</option>
+        </select>
+        <input type="number" id="inject-value" placeholder="Enter Value (e.g. 95.0)" step="0.1">
+        <button id="inject-btn">Inject Data</button>
+    </div>
+
+    <script src="/js/app.js?v=3"></script>
+</body>
+</html>
