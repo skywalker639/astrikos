@@ -120,11 +120,15 @@ async def run_analysis_cycle(new_readings: List[ReadingPayload]):
     for device_id, metric in pairs_to_analyze:
         cursor = db.cursor()
         
-        # Fetch device type
-        cursor.execute('SELECT type FROM devices WHERE device_id = ?', (device_id,))
+        # Fetch device type and status
+        cursor.execute('SELECT type, status FROM devices WHERE device_id = ?', (device_id,))
         dev_row = cursor.fetchone()
         if not dev_row:
             continue
+            
+        if dev_row['status'] == 'maintenance':
+            continue # Completely ignore machines in maintenance mode!
+            
         device_type = dev_row['type']
         
         # Fetch last 60 readings ORDERED BY timestamp
@@ -220,11 +224,57 @@ async def acknowledge_alert(alert_id: int):
     cursor = db.cursor()
     now = datetime.now(timezone.utc).isoformat()
     
+    # Get device_id and put it in maintenance mode
+    cursor.execute('SELECT device_id FROM alerts WHERE id = ?', (alert_id,))
+    alert_row = cursor.fetchone()
+    if alert_row:
+        device_id = alert_row['device_id']
+        cursor.execute("UPDATE devices SET status = 'maintenance' WHERE device_id = ?", (device_id,))
+        
     cursor.execute('''
         UPDATE alerts SET acknowledged_at = ? WHERE id = ?
     ''', (now, alert_id))
     db.commit()
     db.close()
+    return {"status": "ok"}
+
+@app.post("/api/devices/{device_id}/maintenance/exit")
+async def exit_maintenance(device_id: str):
+    db = get_db()
+    cursor = db.cursor()
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # 1. Restore status to healthy
+    cursor.execute("UPDATE devices SET status = 'healthy' WHERE device_id = ?", (device_id,))
+    
+    # 2. Automatically resolve any lingering alerts that drove it into maintenance
+    cursor.execute('''
+        UPDATE alerts 
+        SET resolved_at = ? 
+        WHERE device_id = ? AND resolved_at IS NULL
+    ''', (now, device_id))
+    
+    db.commit()
+    db.close()
+    
+    # Broadcast a 'resolved' event so the UI immediately drops them from the feed
+    await manager.broadcast({"type": "refresh_alerts"})
+    
+    return {"status": "ok"}
+
+@app.post("/api/reset")
+async def reset_system():
+    """Wipes all telemetry and alerts from the database, giving a clean slate."""
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute("DELETE FROM readings")
+    cursor.execute("DELETE FROM alerts")
+    cursor.execute("UPDATE devices SET status = 'healthy'")
+    db.commit()
+    db.close()
+    
+    # Broadcast to clear frontend
+    await manager.broadcast({"type": "refresh_alerts"})
     return {"status": "ok"}
 
 # Serve Frontend

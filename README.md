@@ -1,64 +1,119 @@
-# SentinelOps
+# SentinelOps: Intelligent Telemetry & Anomaly Detection
 
-A real-time equipment telemetry monitoring and predictive failure detection system.
-Built for the Astrikos AI Engineering assignment.
+**SentinelOps** is an advanced, real-time telemetry monitoring and anomaly detection platform. It is designed to ingest high-throughput sensor data (temperature, pressure, vibration, etc.) from industrial hardware, analyze it on the fly using statistical models, and provide an interactive dashboard for engineers to monitor fleet health.
 
-## 🚀 Quick Start
+This project goes far beyond simple `if value > 100` thresholds. It implements a robust, stateful anomaly engine designed to handle noisy real-world data, prevent alert fatigue, and predict failures before they happen.
 
-1. Ensure Python 3.9+ is installed.
-2. Install dependencies:
-   ```bash
-   python -m venv venv
-   # Windows
-   .\venv\Scripts\activate
-   # Mac/Linux
-   source venv/bin/activate
-   
-   pip install -r requirements.txt
-   ```
-3. Run the system (starts both the API server and the Data Simulator):
-   ```bash
-   python run.py
-   ```
-4. Open your browser to the Operator Dashboard: **http://127.0.0.1:8000/**
+---
 
-## 🏗️ Architecture
+## 🛠️ Tech Stack & Architecture
+- **Backend:** Python (FastAPI) for high-performance async API endpoints.
+- **Database:** SQLite (Persistent) for lightweight, zero-configuration local storage of telemetry and stateful alerts.
+- **Real-Time Communication:** WebSockets push live telemetry and alert state directly to the dashboard, avoiding inefficient HTTP polling.
+- **Frontend:** Pure HTML/CSS/JavaScript with `Chart.js` for dynamic, real-time data visualization. No bloated frontend frameworks required.
 
-- **Backend**: Python + FastAPI (high performance async server)
-- **Database**: Embedded SQLite with WAL mode (fast writes, deduplication logic)
-- **Frontend**: Vanilla JS, HTML, CSS + Chart.js (Zero build steps, instant load)
-- **Simulator**: Python script running concurrently, generating realistic edge-case data.
+---
 
-*Note: The original plan was Node.js, but adapted to Python based on available system dependencies while maintaining the exact same architecture and mathematical logic.*
+## 🧠 The Anomaly Detection Engine
+The core backend engine evaluates incoming telemetry streams through a multi-layered analysis pipeline.
 
-## 🧠 Core Engineering Decisions & Edge Cases Handled
+### 1. Statistical Outlier Detection (Z-Score)
+Real-world sensors often operate in different baseline ranges. Instead of relying solely on hardcoded limits, the engine uses **Z-Score Analysis** to detect relative anomalies.
+- **How it works:** We maintain a rolling window of the last 60 readings for every metric. The Z-Score calculates how many standard deviations the current reading is from the historical mean.
+- **The Advantage:** If a pump normally vibrates at `1.2g` but suddenly jumps to `3.5g`, the Z-Score flags it immediately as a highly unusual statistical outlier, even if `3.5g` hasn't breached a hardcoded "Critical" threshold yet. This catches subtle behavioral shifts that static thresholds miss.
 
-Rather than using a black-box Machine Learning model, this system uses a **layered statistical approach** for anomaly detection. This is a conscious decision: operators need to understand *why* an alert fired, and statistical math is fully transparent.
+### 2. Predictive Trend Analysis (Linear Regression)
+Failing hardware often degrades slowly over time.
+- **How it works:** We run a **Linear Regression** model over the historical data window to calculate the slope (rate of change) of the metric.
+- **The Advantage:** If a cooling unit's temperature is currently `30°C` (perfectly normal), but the linear regression slope shows it is rising by `2 degrees per minute`, the engine projects this line into the future. If the projection intersects the Critical threshold within the next 10 minutes, it preemptively throws a **Predictive Warning**, allowing engineers to fix the machine *before* it actually overheats.
 
-### 1. Data Ingestion Resilience
-- **Deduplication**: Handled at the database level using `UNIQUE(device_id, metric, timestamp)` constraints.
-- **Out-of-order data**: We store original timestamps and always query with `ORDER BY timestamp DESC`. Late-arriving data automatically slots into the correct historical position.
-- **Missing Data (Gaps)**: Devices that miss ticks are flagged as "offline" after 10 seconds, but we do not immediately alert on a single missed tick (jitter).
+---
 
-### 2. The Alert Suppression Stack (Anti-Fatigue)
-To prevent operator alert fatigue:
-- **The Spike Filter (Median vs Mean)**: We use the *Median* of the last 5 readings to identify 1-tick electrical glitches. Extreme transient spikes are ignored and do not trigger alerts.
-- **Z-Score Detection**: We use standard deviation to detect subtle drift and erratic vibration that absolute thresholds would miss.
-- **Trend Projection (Predictive)**: We use Linear Regression to forecast where a metric will be in 60 seconds, triggering a *Predictive Warning* before a failure actually occurs.
-- **Hysteresis bands**: An alert triggers at a specific threshold, but requires the value to drop significantly *below* that threshold to auto-resolve, preventing "flapping".
-- **Alert Deduplication**: Ongoing anomalies update the existing alert rather than spamming a new alert every 3 seconds.
+## 🚨 Intelligent Alert Management
+In a factory with thousands of sensors, "Alert Fatigue" is a major problem. The system implements several strategies to ensure engineers only see what matters.
 
-### 3. The "Zero-Value" Ambiguity
-How do we know if a reading of `0` means the machine is off, or catastrophically broken?
-We implement **Cross-Metric Correlation rules**: For example, a power draw of 0 is valid. But a pressure of 0 while the pump is drawing 50kW of power is a critical fault.
+### Smart Deduplication (No Spam)
+If a machine enters a Critical state, the system **does not** send a new alert for every single telemetry tick. 
+- It creates a stateful Alert record in the database. 
+- Subsequent critical readings silently update the `last_seen` timestamp of the existing alert.
+- The UI stays clean, and notification systems (like SMS/Email) are not spammed.
 
-## 🧪 Simulated Failure Scenarios
-The simulator cycles through predefined scenarios to demonstrate the detection capabilities:
-1. **Gradual Bearing Wear (PMP-001)**: Vibration slowly rises. The trend projection catches it early.
-2. **Sudden Coolant Leak (CU-002)**: Temperature spikes rapidly.
-3. **Sensor Glitch (CU-003)**: The power sensor intermittently reports exactly 0, demonstrating the spike filter and zero-ambiguity logic.
+### Alert Escalation
+Not all warnings are created equal. An isolated 2-second warning spike might just be sensor noise.
+- The engine tracks consecutive warnings. If a metric stays in the "Warning" zone for **5 consecutive ticks**, the engine realizes it is not an anomaly and automatically **Escalates** the alert to **Critical severity**. 
 
-## 🔮 Future Improvements (Not implemented due to time constraints)
-- **Data Downsampling**: In production, we would need a chron job to downsample 3-second tick data into 1-minute and 1-hour averages to prevent infinite SQLite growth.
-- **Authentication**: The API is currently open for the demo.
-- **Seasonal Decomposition**: Detecting anomalies over 24-hour heat cycles requires more data than a 3-day demo generates.
+### Hysteresis (Flapping Prevention)
+Sensors hovering right on the edge of a threshold can cause alerts to rapidly turn on and off ("flapping").
+- To solve this, the engine implements **Hysteresis**. Once an alert is fired, it is not considered "Resolved" just because the metric drops back into the normal range for a single tick.
+- The alert is only cleared after the engine reads **5 consecutive completely normal, safe values**. This proves the machine has actually stabilized.
+
+---
+
+## 🛠️ Operational Workflows
+
+### Automated Maintenance Mode
+When an engineer clicks **"Acknowledge"** on a critical alert in the dashboard, the system immediately flags that hardware as being in **Maintenance Mode**.
+- **Engine Bypass:** The Anomaly Engine completely stops evaluating this machine. Engineers can physically repair the machine, pull wires, and cause massive telemetry spikes without triggering any false alarms.
+- **Exit Maintenance:** Clicking "Exit Maintenance" on the dashboard instantly restores the machine to a healthy state, resolves all lingering historical alerts, and instructs the engine to begin monitoring it again.
+
+---
+
+## 🧪 Simulation & Testing Suites
+To prove the resilience of the engine, the system includes a background fleet simulator and targeted test scripts:
+
+- `test_0_simulator.py`: Runs continuously in the background, injecting healthy baseline data and occasional random noise to bring the dashboard to life.
+- `test_1_escalation.py`: Proves the Escalation logic by injecting a sustained warning.
+- `test_2_spikes.py`: Proves the Z-Score engine by injecting sudden, massive outliers.
+- `test_3_hysteresis.py`: Proves the flapping-prevention logic by bouncing a metric in and out of the danger zone.
+- `test_4_predictive.py`: Proves the Linear Regression model by injecting a slow, steady upward trend that triggers a predictive warning before thresholds are breached.
+
+---
+
+## 🚀 Quick Start & Installation
+
+### Prerequisites
+- Python 3.9+
+- A modern web browser
+
+### 1. Setup the Environment
+Clone the repository and install the required dependencies:
+```bash
+git clone git@github.com:skywalker639/astrikos.git
+cd astrikos
+python -m venv venv
+```
+
+**Activate the virtual environment:**
+- **Windows:** `.\venv\Scripts\activate`
+- **Mac/Linux:** `source venv/bin/activate`
+
+**Install dependencies:**
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Run the Application
+The platform consists of a backend API server (which also serves the frontend dashboard) and a background telemetry simulator.
+
+**Start the Server:**
+Open a terminal, activate your virtual environment, and run:
+```bash
+python run.py
+```
+*The dashboard is now live at [http://127.0.0.1:8000](http://127.0.0.1:8000)*
+
+**Start the Simulator (Optional but Recommended):**
+To see live data flowing into the dashboard, open a **second terminal window**, activate the virtual environment, and run the simulator:
+```bash
+python test_0_simulator.py
+```
+
+### 3. Run the Test Suites
+With the server running, you can open additional terminal windows to run the targeted test scripts. For example, to test the Predictive Trend Engine:
+```bash
+python test_4_predictive.py
+```
+Watch the dashboard as the script injects a slowly rising temperature, and observe the engine automatically calculate the trajectory and throw a preemptive warning!
+
+### 4. Resetting the Environment
+If you inject too much crazy data and want a fresh start, simply click the red **"Reset System"** button in the top navigation bar of the dashboard. This will wipe all historical telemetry and alerts from the SQLite database, giving you a pristine environment for your next test.

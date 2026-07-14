@@ -13,8 +13,8 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     
-    <link rel="stylesheet" href="/css/style.css?v=3">
-    <link rel="stylesheet" href="/css/injector.css">
+    <link rel="stylesheet" href="/css/style.css?v=6">
+    <link rel="stylesheet" href="/css/injector.css?v=6">
 </head>
 <body>
     <div class="app-container">
@@ -31,6 +31,7 @@
                     <div class="pulse-indicator healthy" id="system-heartbeat"></div>
                     <span id="system-status-text">Active</span>
                 </div>
+                <button id="reset-system-btn" class="ack-btn" style="background: var(--color-critical); margin: 0 1rem;">Reset System</button>
                 <div class="stat-badge">
                     <span class="stat-label">Total Devices</span>
                     <span class="stat-value" id="stat-total">0</span>
@@ -118,6 +119,6 @@
         <button id="inject-btn">Inject Data</button>
     </div>
 
-    <script src="/js/app.js?v=3"></script>
+    <script src="/js/app.js?v=6"></script>
 </body>
 </html>

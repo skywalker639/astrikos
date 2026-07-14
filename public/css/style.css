@@ -238,6 +238,12 @@ body {
     background-color: var(--color-offline);
 }
 
+.pulse-indicator.maintenance {
+    background-color: #9b59b6;
+    box-shadow: 0 0 10px #9b59b6;
+    animation: pulse-purple 2s infinite;
+}
+
 /* Card Borders based on status */
 .device-card.status-critical {
     border-left: 4px solid var(--color-critical);
@@ -247,6 +253,9 @@ body {
 }
 .device-card.status-healthy {
     border-left: 4px solid var(--color-healthy);
+}
+.device-card.status-maintenance {
+    border-left: 4px solid #9b59b6;
 }
 .device-card.status-offline {
     border-left: 4px solid var(--color-offline);
@@ -363,6 +372,11 @@ body {
     0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
     70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
     100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+@keyframes pulse-purple {
+    0% { box-shadow: 0 0 0 0 rgba(155, 89, 182, 0.4); }
+    70% { box-shadow: 0 0 0 6px rgba(155, 89, 182, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(155, 89, 182, 0); }
 }
 
 @keyframes slideIn {

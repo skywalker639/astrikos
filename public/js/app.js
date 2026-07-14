@@ -65,8 +65,9 @@ function connectWebSocket() {
                     }
                 }
             });
-        } 
-        else if (msg.type === 'alert') {
+        } else if (msg.type === 'refresh_alerts') {
+            fetchAlerts();
+        } else if (msg.type === 'alert') {
             const existingIdx = activeAlerts.findIndex(a => a.id === msg.payload.id);
             if (existingIdx >= 0) {
                 activeAlerts[existingIdx] = msg.payload;
@@ -217,7 +218,9 @@ function updateOverviewStats() {
         
         // ALERTS ALWAYS TAKE PRIORITY over offline status.
         // A machine with a critical alert that is also offline is MORE dangerous, not less.
-        if (hasCritical) {
+        if (d.status === 'maintenance') {
+            d.ui_status = 'maintenance';
+        } else if (hasCritical) {
             critical++;
             d.ui_status = 'critical';
         } else if (hasWarning) {
@@ -327,6 +330,7 @@ function renderAlertFeed() {
 
 async function acknowledgeAlert(id) {
     await fetch(`${API_BASE}/alerts/${id}/acknowledge`, { method: 'POST' });
+    await fetchFleetData();
     fetchAlerts();
 }
 
@@ -340,9 +344,45 @@ function showToast(msg) {
 }
 
 // --- Detail Panel & Charts ---
+async function exitMaintenance(deviceId) {
+    await fetch(`${API_BASE}/devices/${deviceId}/maintenance/exit`, { method: 'POST' });
+    showToast(`Removed ${deviceId} from maintenance mode.`);
+    await fetchFleetData();
+    fetchAlerts(); // Immediately fetch fresh alerts
+    if (selectedDevice === deviceId) {
+        document.getElementById('exit-maintenance-btn').style.display = 'none';
+    }
+}
+
 function openDeviceDetail(deviceId) {
     selectedDevice = deviceId;
     document.getElementById('detail-title').textContent = `${deviceId} Telemetry`;
+    
+    const device = fleetData.find(d => d.device_id === deviceId);
+    
+    // Add Exit Maintenance button if not exists
+    const header = document.querySelector('.panel-header');
+    let exitBtn = document.getElementById('exit-maintenance-btn');
+    if (!exitBtn) {
+        exitBtn = document.createElement('button');
+        exitBtn.id = 'exit-maintenance-btn';
+        exitBtn.className = 'ack-btn';
+        exitBtn.style.marginRight = '1rem';
+        exitBtn.style.background = 'var(--color-accent)';
+        exitBtn.textContent = 'Exit Maintenance';
+        header.insertBefore(exitBtn, document.getElementById('close-panel'));
+        
+        exitBtn.addEventListener('click', () => {
+            if (selectedDevice) exitMaintenance(selectedDevice);
+        });
+    }
+    
+    if (device && device.status === 'maintenance') {
+        exitBtn.style.display = 'inline-block';
+    } else {
+        exitBtn.style.display = 'none';
+    }
+    
     document.getElementById('detail-panel').classList.add('open');
     updateDeviceDetail(deviceId);
 }
@@ -422,3 +462,16 @@ function renderChart(chartId, metric, dataPoints) {
 
 // Start
 init();
+
+// Reset System Button
+document.addEventListener('DOMContentLoaded', () => {
+    const resetBtn = document.getElementById('reset-system-btn');
+    if (resetBtn) {
+        resetBtn.addEventListener('click', async () => {
+            if (confirm("Are you sure you want to completely wipe all telemetry and alert data?")) {
+                await fetch(`${API_BASE}/reset`, { method: 'POST' });
+                window.location.reload(); // Refresh the page to start clean
+            }
+        });
+    }
+});
